@@ -1,0 +1,16 @@
+{
+  "name": "YesPlayMusic Mobile",
+  "displayName": "YesPlayMusic Mobile",
+  "identifier": "top.ericstone.yesplaymusic.mobile",
+  "version": "3.2.0",
+  "main": ".",
+  "icon": "../landing/public/favicon.png",
+  "out": "dist",
+  "android": {
+    "identifier": "top.ericstone.yesplaymusic.mobile",
+    "minSdk": 26,
+    "abis": ["arm64"],
+    "permissions": ["FOREGROUND_SERVICE", "FOREGROUND_SERVICE_MEDIA_PLAYBACK", "POST_NOTIFICATIONS"],
+    "splash": "#0b0b0d"
+  }
+}

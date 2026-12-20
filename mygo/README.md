@@ -23,6 +23,30 @@ their API are unchanged; see [docs/plugins.md](../docs/plugins.md).
 - macOS only, optional: the Xcode command line tools, to build the Dynamic
   Island (`scripts/island.sh`) and the audio tap (`scripts/tap.sh`).
 
+## Android preview
+
+The Android configuration is an arm64-first preview target. It keeps the
+existing desktop player and integrations unchanged while the mobile player
+and lifecycle are being adapted. Android builds need Android Studio, the SDK
+and NDK, and JDK 17 or later.
+
+```sh
+cd mygo
+./scripts/android.sh                 # build an arm64 APK and AAB
+```
+
+The first Android build requires the MyGo CLI to download Gradle and the
+Android build dependencies. To stage the ARM64 libmpv artifact used by the
+preview, pass the media-kit Android archive before building.
+
+```sh
+MEDIAKIT_ANDROID_JAR=/path/default-arm64-v8a.jar ./scripts/android.sh
+```
+
+The artifact is kept outside the source tree by default. The current build
+loads `libmpv.so` from MyGo's extracted resources, but Android audio output,
+background playback and media-session controls still need device validation.
+
 ## Run and test
 
 ```sh

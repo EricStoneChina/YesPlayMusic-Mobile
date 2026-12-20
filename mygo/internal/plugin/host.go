@@ -543,6 +543,8 @@ func (r *Runtime) openURL(raw string) error {
 		cmd = exec.Command("open", raw)
 	case "windows":
 		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", raw)
+	case "android":
+		return hostError("openURL is not available on Android yet")
 	default:
 		cmd = exec.Command("xdg-open", raw)
 	}
@@ -744,6 +746,9 @@ func settingHost(v string) string {
 // ── Programs (host.spawn) ──
 
 func (r *Runtime) spawn(a args) (any, error) {
+	if runtime.GOOS == "android" {
+		return nil, hostError("spawn is disabled on Android")
+	}
 	cmd := a.str("command")
 	if cmd == "" {
 		return nil, hostError("spawn: no command")

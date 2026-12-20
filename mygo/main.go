@@ -388,7 +388,7 @@ func run() error {
 		// saved frame overrides; fitWindow keeps that frame on a display. The
 		// window shows once it is there, not before: mygo shows a window left
 		// to show as anything asks it its frame.
-		window = newWindow(firstWindowOptions(mygo.WindowOptions{
+		windowOptions := mygo.WindowOptions{
 			Title:         l10n.AppName,
 			Hidden:        true,
 			StateKey:      "main",
@@ -397,10 +397,20 @@ func run() error {
 			HideWindowButtons: shellApp.Caption != nil,
 			BackgroundColor:   "#0b0b0d",
 			Content:           view,
-		}, mygo.Screen.Displays()))
-		fitWindow(window)
+		}
+		// Android owns the window geometry. The desktop placement code has a
+		// 1280x800 minimum and should not run in a phone host.
+		if runtime.GOOS != "android" {
+			windowOptions = firstWindowOptions(windowOptions, mygo.Screen.Displays())
+		}
+		window = newWindow(windowOptions)
+		if runtime.GOOS != "android" {
+			fitWindow(window)
+		}
 		window.Show()
-		mygo.Screen.OnDisplaysChanged(func() { keepMinimumSize(window, mygo.Screen.Displays()) })
+		if runtime.GOOS != "android" {
+			mygo.Screen.OnDisplaysChanged(func() { keepMinimumSize(window, mygo.Screen.Displays()) })
+		}
 		window.OnMaximize(func() { maximized.Set(true) })
 		window.OnUnmaximize(func() { maximized.Set(false) })
 		maximized.Set(window.IsMaximized())

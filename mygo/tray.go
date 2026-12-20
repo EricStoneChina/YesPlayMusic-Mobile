@@ -95,7 +95,7 @@ type trayed interface {
 // newTray gives the tray where the system has one as Flutter makes it:
 // Windows and Linux, not macOS.
 var newTray = func(t *systemTray) trayed {
-	if runtime.GOOS == "darwin" {
+	if runtime.GOOS == "darwin" || runtime.GOOS == "android" {
 		return nil
 	}
 	return t

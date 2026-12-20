@@ -53,3 +53,9 @@ app.*.map.json
 /mygo/YesPlayMusic
 /mygo/YesPlayMusic.exe
 /mygo/*.syso
+/mygo/dist/
+/mygo/.mygo/
+
+# Staged Android playback libraries (not source files)
+/mygo/resources/libmpv.so
+/mygo/resources/libmediakitandroidhelper.so
