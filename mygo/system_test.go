@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -11,7 +12,7 @@ func TestTheCachesAreWhereTheUserChose(t *testing.T) {
 	if got := cacheRoot("  ", "/def"); got != "/def" {
 		t.Errorf("no choice: %q", got)
 	}
-	if got := cacheRoot("/mine/./caches/", "/def"); got != "/mine/caches" {
+	if got := cacheRoot("/mine/./caches/", "/def"); got != filepath.FromSlash("/mine/caches") {
 		t.Errorf("chosen: %q", got)
 	}
 	if !sameDir(`/A/b/`, `/a/B`, true) || sameDir(`/A/b`, `/a/B`, false) || !sameDir("/a/b/", "/a/b", false) {
@@ -26,7 +27,7 @@ func TestThePackagesTakeTheAppsVersion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := regexp.MustCompile(`(?m)^const appVersion = "(.*)"$`).FindSubmatch(src)
+	m := regexp.MustCompile(`(?m)^const appVersion = "(.*)"\r?$`).FindSubmatch(src)
 	if m == nil || string(m[1]) != appVersion {
 		t.Fatalf("package.sh would read %q, the app says %q", m, appVersion)
 	}

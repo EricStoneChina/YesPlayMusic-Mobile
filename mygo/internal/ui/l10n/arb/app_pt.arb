@@ -208,6 +208,8 @@
   "storageCategoryCoverColors": "Cache de cores de capa",
   "storageCacheFolder": "Pasta de cache",
   "storageChangeFolder": "Alterar",
+  "storageFilesKept": "Os arquivos não identificados como cache foram mantidos.",
+  "storageFolderUnavailable": "A pasta de cache escolhida está indisponível. A pasta padrão será usada.",
   "storageFolderChanged": "Pasta de cache atualizada",
 
   "sourceMusicSource": "Fonte de música",

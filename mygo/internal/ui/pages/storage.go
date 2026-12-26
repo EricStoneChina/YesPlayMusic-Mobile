@@ -14,11 +14,21 @@ import (
 	"github.com/qier222/YesPlayMusic/mygo/internal/ui/widget"
 )
 
+// CacheResult distinguishes cancellation, success, preservation and failure.
+type CacheResult int
+
+const (
+	CacheUnchanged CacheResult = iota
+	CacheOK
+	CacheFilesKept
+	CacheFailed
+)
+
 // Caches measure and clear what the app keeps. Their functions call done on
 // the main thread.
 type Caches struct {
 	Sizes func(done func(model.CacheSizes))
-	Clear func(kinds []model.CacheKind, done func())
+	Clear func(kinds []model.CacheKind, done func(CacheResult))
 	// Limit is the cap of the caches in bytes, 0 for none.
 	Limit    func() int64
 	SetLimit func(int64)
@@ -28,7 +38,7 @@ type Caches struct {
 	// lets them move, as Flutter, so elsewhere Move is nil.
 	Root   func() string
 	Custom func() bool
-	Move   func(dir string, done func(moved bool))
+	Move   func(dir string, done func(CacheResult))
 }
 
 // cacheLimits are the caps to choose from, as Flutter's.
@@ -146,12 +156,17 @@ func (p *Pages) storage() {
 		custom := ui.NewSignal(c.Custom())
 		move := func(dir string) {
 			switching.Set(true)
-			c.Move(dir, func(moved bool) {
+			c.Move(dir, func(result CacheResult) {
 				switching.Set(false)
 				root.Set(c.Root())
 				custom.Set(c.Custom())
-				if moved {
+				switch result {
+				case CacheOK:
 					p.Notify(l10n.StorageFolderChanged())
+				case CacheFilesKept:
+					p.Notify(l10n.StorageFilesKept())
+				case CacheFailed:
+					p.Notify(l10n.ToastActionFailed(l10n.StorageChangeFolder()))
 				}
 				measure()
 			})
@@ -184,9 +199,16 @@ func (p *Pages) storage() {
 			freed += sizes.Peek()[k]
 		}
 		clearing.Set(true)
-		p.Caches.Clear(kinds, func() {
+		p.Caches.Clear(kinds, func(result CacheResult) {
 			clearing.Set(false)
-			p.Notify(l10n.StorageCleared(l10n.Bytes(freed)))
+			switch result {
+			case CacheOK:
+				p.Notify(l10n.StorageCleared(l10n.Bytes(freed)))
+			case CacheFilesKept:
+				p.Notify(l10n.StorageFilesKept())
+			case CacheFailed:
+				p.Notify(l10n.ToastActionFailed(l10n.StorageClearCache()))
+			}
 			measure()
 		})
 	})

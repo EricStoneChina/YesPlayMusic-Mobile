@@ -208,6 +208,8 @@
   "storageCategoryCoverColors": "Hoeskleurencache",
   "storageCacheFolder": "Cachemap",
   "storageChangeFolder": "Wijzigen",
+  "storageFilesKept": "Bestanden die niet als cache werden herkend, zijn bewaard.",
+  "storageFolderUnavailable": "De gekozen cachemap is niet beschikbaar. De standaardmap wordt gebruikt.",
   "storageFolderChanged": "Cachemap bijgewerkt",
 
   "sourceMusicSource": "Muziekbron",

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -24,7 +25,7 @@ import (
 
 // appVersion is the version of the app, the one place it is written:
 // plugins are checked against it and scripts/package.sh reads it from here.
-const appVersion = "3.2.0"
+const appVersion = "3.2.1"
 
 // pick asks for a folder, or a .zip file. The e2e build answers without a
 // dialog.
@@ -61,9 +62,7 @@ func system(post func(func()), window func() *mygo.Window, dataDir string) pages
 	}
 }
 
-// caches measure and clear what the app keeps, off the main thread.
-// cacheRoot is where the caches are: the folder the user chose, else the
-// default one.
+// cacheRoot is the user's choice, not a directory to clear.
 func cacheRoot(chosen, def string) string {
 	if strings.TrimSpace(chosen) == "" {
 		return def
@@ -80,10 +79,65 @@ func sameDir(a, b string, caseInsensitive bool) bool {
 	return a == b
 }
 
-func caches(post func(func()), space *cache.Space, colors *cache.Colors, data *online.Data, prefs *settings.Settings, def string) pages.Caches {
+type cacheLocation struct {
+	parent, dir       string // only parent is saved, empty for the platform default
+	kept, unavailable bool
+}
+
+// Resolve the preference before constructing any cache, including those
+// trimmed at startup. Old preferences name arbitrary folders. Never adopt
+// their contents or interpret an unmarked folder as a cache.
+func locateCache(chosen, def string) cacheLocation {
+	parent := cacheRoot(chosen, def)
+	if sameDir(parent, def, runtime.GOOS == "windows") {
+		return cacheLocation{dir: def}
+	}
+	dir, err := cache.CustomDir(parent)
+	if err != nil {
+		// Keep the preference so a disconnected drive can return, and
+		// leave Reset available while the default is in use.
+		return cacheLocation{parent: parent, dir: def, unavailable: true}
+	}
+	loc := cacheLocation{parent: parent, dir: dir}
+	for _, name := range []string{"images", "thumbs", "audio", "requests", "cover_colors.json", "cover_colors.json.tmp"} {
+		if _, err := os.Lstat(filepath.Join(parent, name)); !os.IsNotExist(err) {
+			loc.kept = true
+			break
+		}
+	}
+	return loc
+}
+
+// caches measures and clears what the app keeps, off the main thread.
+func caches(post func(func()), space *cache.Space, colors *cache.Colors, data *online.Data, prefs *settings.Settings, def string, current cacheLocation) pages.Caches {
 	audio, thumbs := space.Audio, space.Thumbs
 	space.Others = data.Size
 	space.TrimSoon()
+	var busy atomic.Bool
+	clearKinds := func(kinds []models.CacheKind) pages.CacheResult {
+		result := pages.CacheOK
+		for _, k := range kinds {
+			var err error
+			switch k {
+			case models.CacheImages:
+				err = thumbs.Clear()
+			case models.CacheAudio:
+				err = audio.Clear()
+			case models.CacheAPI:
+				err = data.Clear()
+			case models.CacheColors:
+				err = colors.Clear()
+			}
+			switch err {
+			case nil:
+			case cache.ErrUnrecognized:
+				result = pages.CacheFilesKept
+			default:
+				return pages.CacheFailed
+			}
+		}
+		return result
+	}
 	c := pages.Caches{
 		Limit: prefs.CacheLimit,
 		SetLimit: func(n int64) {
@@ -99,60 +153,84 @@ func caches(post func(func()), space *cache.Space, colors *cache.Colors, data *o
 				post(func() { done(c) })
 			}()
 		},
-		Clear: func(kinds []models.CacheKind, done func()) {
+		Clear: func(kinds []models.CacheKind, done func(pages.CacheResult)) {
+			if !busy.CompareAndSwap(false, true) {
+				done(pages.CacheFailed)
+				return
+			}
 			go func() {
-				for _, k := range kinds {
-					switch k {
-					case models.CacheImages:
-						_ = thumbs.Clear()
-					case models.CacheAudio:
-						_ = audio.Clear()
-					case models.CacheAPI:
-						data.Clear()
-					case models.CacheColors:
-						_ = colors.Clear()
-					}
-				}
-				post(done)
+				result := clearKinds(kinds)
+				post(func() {
+					busy.Store(false)
+					done(result)
+				})
 			}()
 		},
 	}
 	if runtime.GOOS == "windows" {
-		root := cacheRoot(prefs.CacheDir(), def)
-		c.Root = func() string { return root }
-		c.Custom = func() bool { return !sameDir(root, def, true) }
-		c.Move = func(dir string, done func(bool)) {
-			if dir == "" {
-				dir = def
+		c.Root = func() string { return current.dir }
+		c.Custom = func() bool { return current.parent != "" }
+		c.Move = func(dir string, done func(pages.CacheResult)) {
+			if !busy.CompareAndSwap(false, true) {
+				done(pages.CacheFailed)
+				return
 			}
-			dir, from := filepath.Clean(dir), root
+			from := current
+			finish := func(loc cacheLocation, result pages.CacheResult) {
+				post(func() {
+					current = loc
+					busy.Store(false)
+					done(result)
+				})
+			}
 			go func() {
-				if sameDir(from, dir, true) || os.MkdirAll(dir, 0o755) != nil {
-					post(func() { done(false) })
+				parent := cacheRoot(dir, def)
+				if !from.unavailable && (sameDir(parent, cacheRoot(from.parent, def), true) || sameDir(parent, from.dir, true)) {
+					finish(from, pages.CacheUnchanged)
 					return
 				}
-				// The old folder's caches go, as Flutter clears them.
-				_ = thumbs.Clear()
-				_ = audio.Clear()
-				data.Clear()
-				_ = colors.Clear()
-				audio.SetDir(dir)
-				thumbs.SetDir(dir)
-				colors.SetDir(dir)
-				data.SetDir(filepath.Join(dir, "requests"))
-				post(func() {
-					root = dir
-					kept := dir
-					if sameDir(dir, def, true) {
-						kept = ""
+				next := locateCache(parent, def)
+				if next.unavailable || !writableCache(next.dir) {
+					finish(from, pages.CacheFailed)
+					return
+				}
+				result := pages.CacheOK
+				if !sameDir(next.dir, from.dir, true) {
+					result = clearKinds([]models.CacheKind{models.CacheImages, models.CacheAudio, models.CacheAPI, models.CacheColors})
+					if result == pages.CacheFailed {
+						finish(from, result)
+						return
 					}
-					prefs.SetCacheDir(kept)
-					done(true)
-				})
+				}
+				if err := prefs.SetCacheDir(next.parent); err != nil {
+					finish(from, pages.CacheFailed)
+					return
+				}
+				audio.SetDir(next.dir)
+				thumbs.SetDir(next.dir)
+				colors.SetDir(next.dir)
+				data.SetDir(filepath.Join(next.dir, "requests"))
+				if next.kept || from.kept {
+					result = pages.CacheFilesKept
+				}
+				finish(next, result)
 			}()
 		}
 	}
 	return c
+}
+
+// Test the actual destination before deleting anything from the old one.
+func writableCache(dir string) bool {
+	if os.MkdirAll(dir, 0o755) != nil {
+		return false
+	}
+	f, err := os.CreateTemp(dir, ".ypm-probe-*")
+	if err != nil {
+		return false
+	}
+	err = f.Close()
+	return os.Remove(f.Name()) == nil && err == nil
 }
 
 // nowPlaying shows what plays in the system's media controls; the e2e

@@ -2,6 +2,7 @@ package cache
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"sync"
@@ -23,8 +24,6 @@ func NewColors(cacheDir string) *Colors {
 	return &Colors{file: filepath.Join(cacheDir, "cover_colors.json")}
 }
 
-func (c *Colors) path() string { c.mu.RLock(); defer c.mu.RUnlock(); return c.file }
-
 // SetDir moves the file to cacheDir, leaving the one kept behind.
 func (c *Colors) SetDir(cacheDir string) {
 	c.mu.Lock()
@@ -37,32 +36,69 @@ type colorsFile struct {
 	Entries map[string]uint32 `json:"entries"`
 }
 
-// Load returns the colors kept. A missing or damaged file has none.
-func (c *Colors) Load() map[string]uint32 {
-	data, err := os.ReadFile(c.path())
+// read verifies the file before it can be used, replaced or removed.
+// The caller holds c.mu so a move cannot change the path mid-operation.
+func (c *Colors) read() (map[string]uint32, error) {
+	if err := checkRoot(filepath.Dir(c.file)); err != nil {
+		return nil, err
+	}
+	if err := regular(c.file); err != nil {
+		return nil, err
+	}
+	data, err := os.ReadFile(c.file)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	var f colorsFile
-	if json.Unmarshal(data, &f) != nil || f.V != colorsVersion {
-		return nil
+	if json.Unmarshal(data, &f) != nil || f.V != colorsVersion || f.Entries == nil {
+		return nil, ErrUnrecognized
 	}
 	delete(f.Entries, "")
-	return f.Entries
+	return f.Entries, nil
+}
+
+// Load returns the colors kept. A missing or damaged file has none.
+func (c *Colors) Load() map[string]uint32 {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	colors, _ := c.read()
+	return colors
+}
+
+func (c *Colors) Size() int64 {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	if _, err := c.read(); err != nil {
+		return 0
+	}
+	return Size(c.file)
+}
+
+func (c *Colors) Clear() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if _, err := c.read(); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	return os.Remove(c.file)
 }
 
 // Save keeps colors in place of those kept, in one step.
 func (c *Colors) Save(colors map[string]uint32) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if _, err := c.read(); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if colors == nil {
+		colors = map[string]uint32{}
+	}
 	data, err := json.Marshal(colorsFile{colorsVersion, colors})
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(c.path()), 0o755); err != nil {
-		return err
-	}
-	tmp := c.path() + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, c.path())
+	return WriteFile(c.file, data)
 }

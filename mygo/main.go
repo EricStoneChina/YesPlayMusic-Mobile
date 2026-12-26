@@ -120,7 +120,8 @@ func run() error {
 	// Plugins are made after playback, which finds streams through them.
 	var extensions *plugins.Manager
 	source := func(id string) *plugin.Source { return extensions.Plugin(id) }
-	caching := cacheRoot(prefs.CacheDir(), dirs.Cache)
+	location := locateCache(prefs.CacheDir(), dirs.Cache)
+	caching := location.dir
 	audio := cache.NewAudio(caching)
 	colors := cache.NewColors(caching)
 	streams := &online.Streams{
@@ -323,7 +324,7 @@ func run() error {
 		Likes:     liked,
 		Ahead:     ahead.Follow,
 		Content:   content,
-		Caches:    caches(post, space, colors, content.Data, prefs, dirs.Cache),
+		Caches:    caches(post, space, colors, content.Data, prefs, dirs.Cache, location),
 	}
 	shellApp.ShowMainWindow = func() { showWindow(window) }
 	shellApp.Island = newIsland(platform.IslandOptions{
@@ -408,6 +409,11 @@ func run() error {
 			buttons.attach(window)
 		}
 		close(opened)
+		if location.unavailable {
+			toast(l10n.StorageFolderUnavailable())
+		} else if location.kept {
+			toast(l10n.StorageFilesKept())
+		}
 		keepRunning(window, prefs, appTray)
 		mygo.App.OnSecondInstance(func([]string, string) { showWindow(window) })
 		opening(window)

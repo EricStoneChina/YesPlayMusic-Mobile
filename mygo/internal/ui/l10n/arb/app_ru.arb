@@ -207,6 +207,8 @@
   "storageCategoryCoverColors": "Кэш цветов обложек",
   "storageCacheFolder": "Папка кэша",
   "storageChangeFolder": "Изменить",
+  "storageFilesKept": "Файлы, которые не удалось распознать как кэш, сохранены.",
+  "storageFolderUnavailable": "Выбранная папка кэша недоступна. Используется папка по умолчанию.",
   "storageFolderChanged": "Папка кэша изменена",
 
   "sourceMusicSource": "Источник музыки",

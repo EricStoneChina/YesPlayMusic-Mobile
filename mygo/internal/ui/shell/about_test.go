@@ -18,7 +18,7 @@ func TestAboutChecksForAnUpdate(t *testing.T) {
 	w.click("打开")
 	w.click("打开文件夹")
 	w.step(0)
-	if want := []string{"https://example.invalid/3.2.0", "https://github.com/qier222/YesPlayMusic", "/tmp/ypm-logs"}; !slices.Equal(w.opened, want) {
+	if want := []string{"https://example.invalid/3.2.0", "https://github.com/EricStoneChina/YesPlayMusic-Mobile", "/tmp/ypm-logs"}; !slices.Equal(w.opened, want) {
 		t.Errorf("opened %q", w.opened)
 	}
 	w.click("自动检查更新")

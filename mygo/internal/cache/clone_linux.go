@@ -16,12 +16,16 @@ func clone(from, to string) error {
 		return err
 	}
 	defer in.Close()
-	out, err := os.Create(to)
+	out, err := os.OpenFile(to, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if err != nil {
 		return err
 	}
 	err = unix.IoctlFileClone(int(out.Fd()), int(in.Fd()))
-	return errors.Join(err, out.Close())
+	err = errors.Join(err, out.Close())
+	if err != nil {
+		_ = os.Remove(to)
+	}
+	return err
 }
 
 func diskFull(err error) bool {

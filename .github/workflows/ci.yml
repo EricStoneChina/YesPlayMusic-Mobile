@@ -65,6 +65,28 @@ jobs:
       - name: go test -race
         run: go test -race ./...
 
+  # Cache moves, file locks and persisted folder choices need real Windows
+  # semantics. Cross-compiling the app does not run cache_windows_test.go.
+  test-windows-cache:
+    name: Test (Windows cache)
+    runs-on: windows-2022
+    env:
+      YPM_MUTE: "1"
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: mygo/go.mod
+          cache-dependency-path: mygo/go.sum
+      - name: Check cache files and settings
+        run: go test -count=1 ./internal/cache ./internal/app/online ./internal/app/settings ./internal/ui/l10n
+      - name: Check Windows cache moves, version and UI feedback
+        shell: bash
+        run: |
+          go test -count=1 -run '^(TestWindows(Legacy)?Cache.*|TestTheCachesAreWhereTheUserChose|TestThePackagesTakeTheAppsVersion)$' .
+          go test -count=1 -run '^(TestTheCachesMoveAndComeBack|TestCacheFailuresDoNotAnnounceSuccess|TestCacheClearReportsPreservedFiles|TestSettingsClearTheChosenCaches|TestStorageBeforeItIsMeasured|TestAboutChecksForAnUpdate)$' ./internal/ui/shell
+
   test-macos:
     name: Test (macOS)
     runs-on: macos-latest

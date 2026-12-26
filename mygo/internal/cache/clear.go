@@ -21,7 +21,7 @@ func Size(path string) int64 {
 	return n
 }
 
-// Clear stops the downloads and deletes every song.
+// Clear stops the downloads and removes only files in the cache layout.
 func (a *Audio) Clear() error {
 	a.mu.Lock()
 	a.gen++
@@ -35,24 +35,63 @@ func (a *Audio) Clear() error {
 	for _, w := range waits {
 		<-w
 	}
-	return os.RemoveAll(a.dir())
+	dir := a.dir()
+	songs, orphans, result := a.entries(dir)
+	remove := func(path string) error {
+		err := RemoveFile(dir, path)
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	for audio, files := range songs {
+		// Keep the description if the song is locked, so a retry still
+		// knows what to remove.
+		if err := remove(audio); err != nil {
+			result = clearResult(result, err)
+			continue
+		}
+		for _, f := range files {
+			if f.path != audio {
+				result = clearResult(result, remove(f.path))
+			}
+		}
+	}
+	for _, f := range orphans {
+		result = clearResult(result, remove(f.path))
+	}
+	return result
 }
 
 // Size is the bytes of the pictures kept: from the web, and made small.
-func (t *Thumbs) Size() int64 { return Size(t.thumbDir()) + Size(t.imageDir()) }
+func (t *Thumbs) Size() int64 {
+	var n int64
+	for _, dir := range []string{t.thumbDir(), t.imageDir()} {
+		_ = visitPictures(dir, func(_ string, st os.FileInfo) error {
+			n += st.Size()
+			return nil
+		})
+	}
+	return n
+}
 
 // Clear deletes the pictures kept.
 func (t *Thumbs) Clear() error {
-	return errors.Join(os.RemoveAll(t.thumbDir()), os.RemoveAll(t.imageDir()))
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	clearDir := func(dir string) error {
+		return visitPictures(dir, func(path string, _ os.FileInfo) error {
+			return RemoveFile(dir, path)
+		})
+	}
+	return clearResult(clearDir(t.dir), clearDir(t.images))
 }
 
-// Size is the bytes of the file of colors.
-func (c *Colors) Size() int64 { return Size(c.file) }
-
-// Clear deletes the colors kept.
-func (c *Colors) Clear() error {
-	if err := os.Remove(c.file); err != nil && !os.IsNotExist(err) {
+// clearResult preserves the distinction between skipping unknown files
+// and failing to remove an actual cache entry.
+func clearResult(result, err error) error {
+	if err != nil && (result == nil || result == ErrUnrecognized) {
 		return err
 	}
-	return nil
+	return result
 }

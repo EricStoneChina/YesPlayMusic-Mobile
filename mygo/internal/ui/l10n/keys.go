@@ -118,6 +118,8 @@ func StorageCategoryApi() string              { return t("storageCategoryApi") }
 func StorageCacheFolder() string              { return t("storageCacheFolder") }
 func StorageChangeFolder() string             { return t("storageChangeFolder") }
 func StorageFolderChanged() string            { return t("storageFolderChanged") }
+func StorageFilesKept() string                { return t("storageFilesKept") }
+func StorageFolderUnavailable() string        { return t("storageFolderUnavailable") }
 func McpPortRangeError() string               { return t("mcpPortRangeError") }
 func McpPortUpdated(port int) string          { return f("mcpPortUpdated", "port", num(port)) }
 func McpCopiedLabel(label string) string      { return f("mcpCopiedLabel", "label", label) }

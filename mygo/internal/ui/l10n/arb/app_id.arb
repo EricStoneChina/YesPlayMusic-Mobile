@@ -208,6 +208,8 @@
   "storageCategoryCoverColors": "Cache warna sampul",
   "storageCacheFolder": "Folder cache",
   "storageChangeFolder": "Ubah",
+  "storageFilesKept": "File yang tidak dapat dikenali sebagai cache tetap disimpan.",
+  "storageFolderUnavailable": "Folder cache yang dipilih tidak tersedia. Menggunakan folder default.",
   "storageFolderChanged": "Folder cache diperbarui",
 
   "sourceMusicSource": "Sumber musik",

@@ -111,18 +111,16 @@ func (a *Audio) adopt(ctx context.Context, s Found) (came bool, err error) {
 		return false, nil
 	}
 	mp := a.metaPath(s.Key)
-	if err := os.MkdirAll(filepath.Dir(mp), 0o755); err != nil {
+	ext := strings.TrimPrefix(filepath.Ext(s.File), ".")
+	name := audioFilename(s.Key, ext)
+	audio := filepath.Join(filepath.Dir(mp), name)
+	if err := a.prepareAudio(mp, audio); err != nil {
 		return false, err
 	}
-	ext := strings.TrimPrefix(filepath.Ext(s.File), ".")
-	if ext == "" {
-		ext = "audio"
-	}
-	name := hashed(s.Key) + "." + ext
-	audio := filepath.Join(filepath.Dir(mp), name)
 	tmp := audio + ".tmp"
-	defer os.Remove(tmp)
-	_ = os.Remove(tmp)
+	if _, err := os.Lstat(tmp); !os.IsNotExist(err) {
+		return false, os.ErrExist
+	}
 	// Not a hard link: that would be Flutter's own file, whose times are
 	// changed here as it plays.
 	if clone(s.File, tmp) != nil {
@@ -130,6 +128,7 @@ func (a *Audio) adopt(ctx context.Context, s Found) (came bool, err error) {
 			return false, err
 		}
 	}
+	defer os.Remove(tmp)
 	st, err := os.Stat(tmp)
 	if err != nil {
 		return false, err
@@ -138,10 +137,10 @@ func (a *Audio) adopt(ctx context.Context, s Found) (came bool, err error) {
 		BitRate: int(num("bitRate")), Size: int(st.Size()), Peak: num("peak"), Gain: num("gain"),
 		AlbumPeak: num("albumPeak"), AlbumGain: num("albumGain")}
 	b, _ := json.Marshal(m)
-	defer os.Remove(mp + ".tmp")
-	if err := os.WriteFile(mp+".tmp", b, 0o644); err != nil {
+	if err := writeNew(mp+".tmp", b); err != nil {
 		return false, err
 	}
+	defer os.Remove(mp + ".tmp")
 	// As new, so that a trim spares it until its description is there too.
 	now := time.Now()
 	_ = os.Chtimes(tmp, now, now)
@@ -151,6 +150,9 @@ func (a *Audio) adopt(ctx context.Context, s Found) (came bool, err error) {
 		if match(s.Key) {
 			return false, errDropped
 		}
+	}
+	if err := a.prepareAudio(mp, audio); err != nil {
+		return false, err
 	}
 	if err := os.Rename(tmp, audio); err != nil {
 		return false, err
@@ -170,7 +172,7 @@ func copyFile(ctx context.Context, from, to string) error {
 		return err
 	}
 	defer in.Close()
-	out, err := os.Create(to)
+	out, err := os.OpenFile(to, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if err != nil {
 		return err
 	}
@@ -180,5 +182,9 @@ func copyFile(ctx context.Context, from, to string) error {
 		}
 		return in.Read(p)
 	}), make([]byte, 256<<10))
-	return errors.Join(err, out.Close())
+	err = errors.Join(err, out.Close())
+	if err != nil {
+		_ = os.Remove(to)
+	}
+	return err
 }

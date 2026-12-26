@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+
+	"github.com/qier222/YesPlayMusic/mygo/internal/platform"
 )
 
 // Status is what the last check found.
@@ -21,8 +23,11 @@ const (
 	Failed
 )
 
-// ReleasesPage lists the releases, where an update downloads.
-const ReleasesPage = "https://github.com/qier222/YesPlayMusic/releases"
+// ProjectPage and ReleasesPage follow the same repository as the updater.
+const (
+	ProjectPage  = "https://github.com/" + platform.Repo
+	ReleasesPage = ProjectPage + "/releases"
+)
 
 // Updater checks for a newer release, by hand and once a day; on the main
 // thread.

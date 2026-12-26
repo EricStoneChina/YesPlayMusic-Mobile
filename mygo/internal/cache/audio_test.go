@@ -106,7 +106,7 @@ func TestAudioIsKeptAcrossRuns(t *testing.T) {
 		t.Errorf("got %+v", got)
 	}
 	u, _ := url.Parse(got.URL)
-	if b, _ := os.ReadFile(filepath.FromSlash(u.Path)); string(b) != string(payload) {
+	if b, _ := os.ReadFile(model.FilePath(u)); string(b) != string(payload) {
 		t.Error("file differs")
 	}
 	if srv.hits.Load() != 1 {
@@ -128,7 +128,7 @@ func TestAudioExpiresAfterAMonth(t *testing.T) {
 	if _, ok := a.Get("demo@u1/s1"); ok {
 		t.Error("kept past the month")
 	}
-	if _, err := os.Stat(filepath.FromSlash(u.Path)); err == nil {
+	if _, err := os.Stat(model.FilePath(u)); !os.IsNotExist(err) {
 		t.Error("file stayed")
 	}
 	if a.Size() != 0 {
@@ -181,7 +181,7 @@ func audioOf(t *testing.T, a *Audio, key string) string {
 		t.Fatalf("no %s", key)
 	}
 	u, _ := url.Parse(s.URL)
-	return filepath.FromSlash(u.Path)
+	return model.FilePath(u)
 }
 
 func TestTrimGoesByAgeThenByPlay(t *testing.T) {
@@ -214,8 +214,10 @@ func TestTrimKeepsFreshOrphans(t *testing.T) {
 	c := newClock()
 	dir := t.TempDir()
 	a := newAudio(t, dir, c, 1<<30)
-	_ = os.MkdirAll(filepath.Join(dir, "ab"), 0o755)
-	orphan := filepath.Join(dir, "ab", "new.mp3")
+	bucket := filepath.Dir(a.metaPath("s/new"))
+	_ = os.MkdirAll(bucket, 0o755)
+	orphan := filepath.Join(bucket, hashed("s/new")+".mp3")
+	personal := put(t, filepath.Join(bucket, "new.mp3"), 3, time.Hour)
 	_ = os.WriteFile(orphan, []byte{1, 2, 3}, 0o644)
 	a.Trim()
 	if _, err := os.Stat(orphan); err != nil {
@@ -226,6 +228,9 @@ func TestTrimKeepsFreshOrphans(t *testing.T) {
 	a.Trim()
 	if _, err := os.Stat(orphan); err == nil {
 		t.Error("an old orphan stayed")
+	}
+	if !exists(personal) {
+		t.Error("an unrelated file in the same bucket went")
 	}
 }
 

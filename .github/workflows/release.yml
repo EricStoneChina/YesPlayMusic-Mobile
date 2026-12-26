@@ -43,12 +43,25 @@ jobs:
         with:
           ref: ${{ env.TAG }}
       - id: v
-        name: Check the tag matches appVersion in mygo/system.go
+        name: Check the release tag, repository and changelog
         run: |
           version="${TAG#v}"
           app=$(sed -n 's/^const appVersion = "\(.*\)"$/\1/p' mygo/system.go)
-          if [ "$version" != "$app" ]; then
+          if [[ ! "$app" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ || "$TAG" != "v$app" ]]; then
             echo "::error::The tag $TAG and appVersion $app in mygo/system.go differ"
+            exit 1
+          fi
+          repo=$(sed -n 's/^const Repo = "\(.*\)"$/\1/p' mygo/internal/platform/release.go)
+          if [ "$repo" != "$GITHUB_REPOSITORY" ]; then
+            echo "::error::The updater and release must use the same repository"
+            exit 1
+          fi
+          if ! awk -v head="## [$version]" '
+            /^## \[/ { active = ($1 " " $2 == head); next }
+            active && /^- .* \/ .+/ { found = 1 }
+            END { exit !found }
+          ' CHANGELOG.md; then
+            echo "::error::Missing bilingual release notes for $TAG"
             exit 1
           fi
           IFS=. read -r major minor patch <<< "$version"
@@ -295,7 +308,7 @@ jobs:
       - name: Release notes from CHANGELOG.md
         run: |
           awk -v v="$VERSION" '
-            $0 ~ "^## \\[" v "\\]" { on = 1; next }
+            $1 == "##" && $2 == "[" v "]" { on = 1; next }
             on && /^## \[/ { exit }
             on { print }
           ' CHANGELOG.md > notes.md
@@ -326,10 +339,40 @@ jobs:
           releaseDate: '$(date -u +%Y-%m-%dT%H:%M:%S.000Z)'
           EOF
           done
+      - name: Check the release files and record their checksums
+        run: |
+          cd dist
+          base="YesPlayMusic-$VERSION"
+          files=(
+            "$base"-macos{,-x64}.{dmg,zip}
+            "$base"-macos-libmpv-source.tar
+            "$base"-windows-{x64,arm64}-{portable.zip,setup.exe}
+            "$base"-linux-{x64,arm64}.tar.gz
+            latest{,-mac,-linux}.yml
+          )
+          # A signed platform must have both of its architecture feeds.
+          if [[ -e appcast-macos.xml || -e appcast-macos-x64.xml ]]; then
+            files+=(appcast-macos{,-x64}.xml)
+          fi
+          if [[ -e appcast-windows.xml || -e appcast-windows-arm64.xml ]]; then
+            files+=(appcast-windows{,-arm64}.xml)
+          fi
+          for file in "${files[@]}"; do
+            if [[ ! -f "$file" || ! -s "$file" || -L "$file" ]]; then
+              echo "::error::Missing or invalid release file: $file"
+              exit 1
+            fi
+          done
+          actual=(*)
+          if [[ ${#actual[@]} != ${#files[@]} ]]; then
+            echo "::error::Unexpected files in the release directory"
+            exit 1
+          fi
+          sha256sum "${files[@]}" > SHA256SUMS
       - name: Create the draft release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           ls -l dist
-          gh release create "$TAG" dist/* --draft --verify-tag \
+          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
             --title "YesPlayMusic $VERSION" --notes-file notes.md

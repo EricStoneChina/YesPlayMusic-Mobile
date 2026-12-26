@@ -26,6 +26,8 @@ permissions:
 
 jobs:
   manifest:
+    # This manifest and its downstream dispatch belong to the upstream app.
+    if: github.repository != 'EricStoneChina/YesPlayMusic-Mobile' && !github.event.repository.fork
     runs-on: ubuntu-24.04
     env:
       TAG: ${{ inputs.tag || github.event.release.tag_name }}

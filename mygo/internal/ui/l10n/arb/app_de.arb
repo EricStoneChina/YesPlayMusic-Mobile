@@ -207,6 +207,8 @@
   "storageCategoryCoverColors": "Coverfarben-Cache",
   "storageCacheFolder": "Cache-Ordner",
   "storageChangeFolder": "Ändern",
+  "storageFilesKept": "Nicht als Cache erkennbare Dateien wurden beibehalten.",
+  "storageFolderUnavailable": "Der gewählte Cache-Ordner ist nicht verfügbar. Der Standardordner wird verwendet.",
   "storageFolderChanged": "Cache-Ordner aktualisiert",
 
   "sourceMusicSource": "Musikquelle",

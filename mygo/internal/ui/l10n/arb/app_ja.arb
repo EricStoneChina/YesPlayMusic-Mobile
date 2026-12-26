@@ -207,6 +207,8 @@
   "storageCategoryCoverColors": "カバー色キャッシュ",
   "storageCacheFolder": "キャッシュフォルダ",
   "storageChangeFolder": "変更",
+  "storageFilesKept": "キャッシュと確認できないファイルはそのまま残しました。",
+  "storageFolderUnavailable": "選択したキャッシュフォルダを使用できないため、既定のフォルダを使用します。",
   "storageFolderChanged": "キャッシュフォルダを変更しました",
 
   "sourceMusicSource": "音楽ソース",

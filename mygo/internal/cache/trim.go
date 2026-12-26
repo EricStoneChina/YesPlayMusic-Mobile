@@ -90,7 +90,8 @@ func (s *Space) Trim() {
 
 // evictable are the songs kept, but for those just written or played.
 func (a *Audio) evictable() []kept {
-	songs, _ := a.entries()
+	dir := a.dir()
+	songs, _, _ := a.entries(dir)
 	var out []kept
 	for audio, files := range songs {
 		k := kept{}
@@ -108,11 +109,13 @@ func (a *Audio) evictable() []kept {
 			if st, err := os.Stat(audio); err == nil && time.Since(st.ModTime()) < fresh {
 				return false
 			}
-			if err := os.Remove(audio); err != nil && !os.IsNotExist(err) {
+			if err := RemoveFile(dir, audio); err != nil && !os.IsNotExist(err) {
 				return false // playing, on Windows
 			}
 			for _, f := range files {
-				_ = os.Remove(f.path)
+				if f.path != audio {
+					_ = RemoveFile(dir, f.path)
+				}
 			}
 			return true
 		}
@@ -141,9 +144,25 @@ func (t *Thumbs) Hold(path string) (release func()) {
 	}
 }
 
-// ours are the names of the files that Thumbs writes. Its folders may be in
-// one the user chose, where others are not its to delete.
-var ours = regexp.MustCompile(`^([0-9a-f]{32})(-s?\d+\.(jpg|png))?$`)
+// The two kinds of picture have different on-disk names.
+var (
+	imageName     = regexp.MustCompile(`^[0-9a-f]{32}$`)
+	thumbFileName = regexp.MustCompile(`^[0-9a-f]{32}-(\d+\.jpg|s\d+\.png)$`)
+	pictureTemp   = regexp.MustCompile(`^\d+\.tmp$`)
+)
+
+func visitPictures(dir string, visit func(string, os.FileInfo) error) error {
+	pattern := imageName
+	if filepath.Base(dir) == "thumbs" {
+		pattern = thumbFileName
+	}
+	return VisitFiles(dir, false, func(path string, st os.FileInfo) error {
+		if !pattern.MatchString(st.Name()) && !pictureTemp.MatchString(st.Name()) {
+			return ErrUnrecognized
+		}
+		return visit(path, st)
+	})
+}
 
 // stale is how old a file being written is when it was left behind.
 const stale = time.Hour
@@ -155,24 +174,18 @@ func (t *Thumbs) evictable() []kept {
 	var seen uint64
 	var out []kept
 	for _, dir := range []string{t.thumbDir(), t.imageDir()} {
-		entries, _ := os.ReadDir(dir)
-		for _, e := range entries {
-			info, err := e.Info()
-			if err != nil || !info.Mode().IsRegular() {
-				continue
-			}
+		_ = visitPictures(dir, func(file string, info os.FileInfo) error {
 			age := time.Since(info.ModTime())
-			file := filepath.Join(dir, e.Name())
-			if strings.HasSuffix(e.Name(), ".tmp") {
-				if id := strings.TrimSuffix(e.Name(), ".tmp"); age > stale && strings.Trim(id, "0123456789") == "" {
-					_ = os.Remove(file)
+			if strings.HasSuffix(file, ".tmp") {
+				if age > stale {
+					_ = RemoveFile(dir, file)
 				}
-				continue
+				return nil
 			}
-			m := ours.FindStringSubmatch(e.Name())
-			if m == nil || age < fresh {
-				continue
+			if age < fresh {
+				return nil
 			}
+			id := info.Name()[:32]
 			out = append(out, kept{used: info.ModTime(), bytes: info.Size(), remove: func() bool {
 				// Who reads a picture holds it first, so it either finds
 				// the file gone or keeps it.
@@ -187,9 +200,10 @@ func (t *Thumbs) evictable() []kept {
 						inUse[names[path]] = true
 					}
 				}
-				return !inUse[m[1]] && os.Remove(file) == nil
+				return !inUse[id] && RemoveFile(dir, file) == nil
 			}})
-		}
+			return nil
+		})
 	}
 	return out
 }

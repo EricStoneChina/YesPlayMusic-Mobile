@@ -25,10 +25,10 @@
 AppId={{6F2C3E2A-6E1B-4C55-9C2A-3D2B0E9A7B10}
 AppName=YesPlayMusic
 AppVersion={#AppVersion}
-AppPublisher=0xTangerine
-AppPublisherURL=https://github.com/qier222/YesPlayMusic
-AppSupportURL=https://github.com/qier222/YesPlayMusic/issues
-AppUpdatesURL=https://github.com/qier222/YesPlayMusic/releases
+AppPublisher=EricStoneChina
+AppPublisherURL=https://github.com/EricStoneChina/YesPlayMusic-Mobile
+AppSupportURL=https://github.com/EricStoneChina/YesPlayMusic-Mobile/issues
+AppUpdatesURL=https://github.com/EricStoneChina/YesPlayMusic-Mobile/releases
 DefaultDirName={autopf}\YesPlayMusic-3
 DefaultGroupName=YesPlayMusic
 DisableProgramGroupPage=yes

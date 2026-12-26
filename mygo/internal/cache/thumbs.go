@@ -84,7 +84,7 @@ func (t *Thumbs) find(path string) (file string, data []byte, err error) {
 		return path, nil, nil
 	}
 	file = t.imageFile(path)
-	if file != "" {
+	if file != "" && CheckFile(filepath.Dir(file), file) == nil {
 		if info, err := os.Stat(file); err == nil {
 			touch(file, info.ModTime())
 			return file, nil, nil
@@ -175,7 +175,7 @@ func (t *Thumbs) sampled(path string, side int) string {
 		return path
 	}
 	for _, url := range []string{set.Small, set.Medium, set.Large, path} {
-		if file := t.imageFile(url); url != "" && file != "" {
+		if file := t.imageFile(url); url != "" && file != "" && CheckFile(filepath.Dir(file), file) == nil {
 			if _, err := os.Stat(file); err == nil {
 				return url
 			}
@@ -212,6 +212,9 @@ func (t *Thumbs) get(path string, z size) (image.Image, error) {
 
 // kept is the picture in a file of this cache, nil without one.
 func (t *Thumbs) kept(file string) image.Image {
+	if CheckFile(filepath.Dir(file), file) != nil {
+		return nil
+	}
 	f, err := os.Open(file)
 	if err != nil {
 		return nil
@@ -245,6 +248,9 @@ func (t *Thumbs) make(full image.Image, name string, z size) (img image.Image, e
 // write writes a file in one step, so that a reader never finds half of it.
 func (t *Thumbs) write(file string, fill func(io.Writer) error) error {
 	dir := filepath.Dir(file)
+	if err := CheckFile(dir, file); err != nil {
+		return err
+	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
@@ -258,7 +264,13 @@ func (t *Thumbs) write(file string, fill func(io.Writer) error) error {
 		err = closeErr
 	}
 	if err == nil {
-		err = os.Rename(tmp.Name(), file)
+		t.mu.RLock()
+		if dir != t.dir && dir != t.images {
+			err = errors.New("picture cache moved during write")
+		} else if err = CheckFile(dir, file); err == nil {
+			err = os.Rename(tmp.Name(), file)
+		}
+		t.mu.RUnlock()
 	}
 	if err == nil && t.Grew != nil {
 		t.Grew()

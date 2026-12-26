@@ -207,6 +207,8 @@
   "storageCategoryCoverColors": "커버 색상 캐시",
   "storageCacheFolder": "캐시 폴더",
   "storageChangeFolder": "변경",
+  "storageFilesKept": "캐시로 확인할 수 없는 파일은 그대로 두었습니다.",
+  "storageFolderUnavailable": "선택한 캐시 폴더를 사용할 수 없어 기본 폴더를 사용합니다.",
   "storageFolderChanged": "캐시 폴더가 변경되었습니다",
 
   "sourceMusicSource": "음악 소스",

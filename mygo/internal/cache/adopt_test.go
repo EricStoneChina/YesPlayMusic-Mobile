@@ -48,7 +48,7 @@ func TestFlutterSongsAreAdopted(t *testing.T) {
 	}
 	// Playing it touches this file, not Flutter's: they are two.
 	u, _ := url.Parse(st.URL)
-	here, err := os.Stat(filepath.FromSlash(u.Path))
+	here, err := os.Stat(model.FilePath(u))
 	after, _ := os.Stat(songs[0].File)
 	if err != nil || os.SameFile(here, after) || !after.ModTime().Equal(before.ModTime()) {
 		t.Errorf("%v; same file %v; Flutter's is of %v, was %v", err, os.SameFile(here, after), after.ModTime(), before.ModTime())
@@ -56,7 +56,11 @@ func TestFlutterSongsAreAdopted(t *testing.T) {
 	// The other keeps when it was played, for the trim.
 	u2, _ := a.get(songs[1].Key, false)
 	p, _ := url.Parse(u2.URL)
-	if there, _ := os.Stat(filepath.FromSlash(p.Path)); there.ModTime().Sub(songs[1].Played).Abs() > 2*time.Second {
+	there, err := os.Stat(model.FilePath(p))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if there.ModTime().Sub(songs[1].Played).Abs() > 2*time.Second {
 		t.Errorf("played %v, want %v", there.ModTime(), songs[1].Played)
 	}
 	if n, done := a.Adopt(t.Context(), songs); n != 0 || !done {
@@ -133,7 +137,7 @@ func TestAdoptingWhilePlaying(t *testing.T) {
 			t.Errorf("%s is gone", s.Key)
 		} else if u, _ := url.Parse(st.URL); u == nil {
 			t.Error("no file")
-		} else if info, err := os.Stat(filepath.FromSlash(u.Path)); err != nil || info.Size() != 1000 {
+		} else if info, err := os.Stat(model.FilePath(u)); err != nil || info.Size() != 1000 {
 			t.Errorf("%s: %v", s.Key, err)
 		}
 	}

@@ -207,6 +207,8 @@
   "storageCategoryCoverColors": "封面取色快取",
   "storageCacheFolder": "快取資料夾",
   "storageChangeFolder": "變更",
+  "storageFilesKept": "無法確認為快取的檔案已保留在原處。",
+  "storageFolderUnavailable": "無法使用所選的快取資料夾，暫時改用預設資料夾。",
   "storageFolderChanged": "已變更快取資料夾",
 
   "sourceMusicSource": "音樂來源",

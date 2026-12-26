@@ -10,7 +10,7 @@ import (
 )
 
 // Repo is where the app is made and released.
-const Repo = "qier222/YesPlayMusic"
+const Repo = "EricStoneChina/YesPlayMusic-Mobile"
 
 // LatestRelease asks GitHub for the latest release: its version without the
 // v, and its page; found is false where there is none yet.

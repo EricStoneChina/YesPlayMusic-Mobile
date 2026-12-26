@@ -19,7 +19,7 @@ import (
 )
 
 const (
-	docsURL        = "https://github.com/qier222/YesPlayMusic/blob/main/docs/plugins.md"
+	docsURL        = RepoPage + "/blob/main/docs/plugins.md"
 	findPluginsURL = "https://github.com/search?q=topic%3Ayesplaymusic-plugin&type=repositories"
 )
 

@@ -208,6 +208,8 @@
   "storageCategoryCoverColors": "Cache colori copertina",
   "storageCacheFolder": "Cartella cache",
   "storageChangeFolder": "Cambia",
+  "storageFilesKept": "I file non riconosciuti come cache sono stati conservati.",
+  "storageFolderUnavailable": "La cartella cache scelta non è disponibile. Verrà usata quella predefinita.",
   "storageFolderChanged": "Cartella cache aggiornata",
 
   "sourceMusicSource": "Sorgente musicale",

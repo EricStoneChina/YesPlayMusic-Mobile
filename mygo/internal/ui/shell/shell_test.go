@@ -226,12 +226,12 @@ func launch(t *testing.T, src playlists.Source, changes ...func(*shell.App)) *wi
 		Updater:  w.updater, Analytics: about.NewAnalytics(true, nil), MCP: w.mcp.service(), AppVersion: "3.1.1", LogDir: "/tmp/ypm-logs",
 		Caches: pages.Caches{
 			Sizes: func(done func(model.CacheSizes)) { done(maps.Clone(w.caches)) },
-			Clear: func(kinds []model.CacheKind, done func()) {
+			Clear: func(kinds []model.CacheKind, done func(pages.CacheResult)) {
 				w.cleared = kinds
 				for _, k := range kinds {
 					delete(w.caches, k)
 				}
-				done()
+				done(pages.CacheOK)
 			},
 		},
 		Content: w.content,

@@ -1,7 +1,6 @@
 package cache
 
 import (
-	"os"
 	"path/filepath"
 	"testing"
 )
@@ -9,12 +8,17 @@ import (
 func TestCachesMeasureAndClear(t *testing.T) {
 	dir := t.TempDir()
 	th, co, au := NewThumbs(dir), NewColors(dir), NewAudio(dir)
-	for _, f := range []string{"thumbs/a.jpg", "images/b", "audio/x/c.mp3", "cover_colors.json"} {
+	for _, f := range []string{"thumbs/0123456789abcdef0123456789abcdef-48.jpg", "images/0123456789abcdef0123456789abcdef"} {
 		p := filepath.Join(dir, f)
-		_ = os.MkdirAll(filepath.Dir(p), 0o755)
-		_ = os.WriteFile(p, make([]byte, 100), 0o644)
+		put(t, p, 100, 0)
 	}
-	if th.Size() != 200 || co.Size() != 100 || au.Size() != 100 {
+	if err := co.Save(map[string]uint32{"a": 1}); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := au.Adopt(t.Context(), foundSongs(t, 1)); n != 1 {
+		t.Fatal("song not cached")
+	}
+	if th.Size() != 200 || co.Size() == 0 || au.Size() <= 1000 || th.Size()+co.Size()+au.Size() != Size(dir) {
 		t.Fatalf("sizes %d %d %d", th.Size(), co.Size(), au.Size())
 	}
 	if th.Clear() != nil || co.Clear() != nil || au.Clear() != nil {

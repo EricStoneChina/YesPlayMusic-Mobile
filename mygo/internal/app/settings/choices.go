@@ -213,13 +213,23 @@ func (s *Settings) SetLyricsProvider(id string) {
 	s.change(func(p *platform.Prefs) { p.LyricsProvider = id })
 }
 
-// CacheDir is where the user moved the caches, "" for the default place.
+// CacheDir is the parent folder the user picked, "" for the default place.
 func (s *Settings) CacheDir() string {
 	return s.read(func(p *platform.Prefs) any { return p.CacheDir }).(string)
 }
 
-// SetCacheDir remembers where the caches are, "" for the default place.
-func (s *Settings) SetCacheDir(dir string) { s.change(func(p *platform.Prefs) { p.CacheDir = dir }) }
+// SetCacheDir persists a move before the caches start using the new folder.
+func (s *Settings) SetCacheDir(dir string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	next := s.prefs
+	next.CacheDir = dir
+	if err := s.file.Save(next); err != nil {
+		return err
+	}
+	s.prefs = next
+	return nil
+}
 
 // SetMusicFolders remembers the folders scanned for music.
 func (s *Settings) SetMusicFolders(folders []string) {

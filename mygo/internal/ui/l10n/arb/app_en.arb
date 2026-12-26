@@ -207,6 +207,8 @@
   "storageCategoryCoverColors": "Cover Color Cache",
   "storageCacheFolder": "Cache Folder",
   "storageChangeFolder": "Change",
+  "storageFilesKept": "Files that could not be identified as cache were left in place.",
+  "storageFolderUnavailable": "The selected cache folder is unavailable. Using the default folder.",
   "storageFolderChanged": "Cache folder updated",
 
   "sourceMusicSource": "Music Source",

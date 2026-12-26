@@ -8,12 +8,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"net/http"
 	"net/url"
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -151,7 +151,16 @@ func (a *Audio) readMeta(file string) (*audioMeta, error) {
 	}
 	var m audioMeta
 	if err := json.Unmarshal(b, &m); err != nil {
-		return nil, err
+		return nil, ErrUnrecognized
+	}
+	// Metadata is data, not authority to remove a path. Both names must
+	// belong to this exact key and bucket, even on expiry or invalidation.
+	ns, _, _ := strings.Cut(m.Key, "/")
+	id := hashed(m.Key)
+	if m.Key == "" || filepath.Base(filepath.Dir(file)) != hashed(ns)[:8] ||
+		filepath.Base(file) != id+".json" || !strings.HasPrefix(m.File, id+".") ||
+		!audioName.MatchString(m.File) || strings.EqualFold(m.File, id+".json") {
+		return nil, ErrUnrecognized
 	}
 	return &m, nil
 }
@@ -171,18 +180,25 @@ func (a *Audio) Has(key string) bool {
 
 func (a *Audio) get(key string, play bool) (*model.AudioStream, bool) {
 	mp := a.metaPath(key)
+	dir := filepath.Dir(filepath.Dir(mp))
+	if CheckFile(dir, mp) != nil {
+		return nil, false
+	}
 	m, err := a.readMeta(mp)
 	if err != nil || m.Key != key {
 		return nil, false
 	}
 	audio := filepath.Join(filepath.Dir(mp), m.File)
+	if regular(audio) != nil {
+		return nil, false
+	}
 	if m.Version != audioVersion || a.now().Sub(m.Saved) > a.TTL {
-		_ = os.Remove(audio)
-		_ = os.Remove(mp)
+		_ = RemoveFile(dir, audio)
+		_ = RemoveFile(dir, mp)
 		return nil, false
 	}
 	if _, err := os.Stat(audio); err != nil {
-		_ = os.Remove(mp)
+		_ = RemoveFile(dir, mp)
 		return nil, false
 	}
 	if play {
@@ -325,13 +341,13 @@ func (a *Audio) download(ctx context.Context, key string, s *model.AudioStream, 
 		return tooBig
 	}
 	mp := a.metaPath(key)
-	if err := os.MkdirAll(filepath.Dir(mp), 0o755); err != nil {
+	name := audioFilename(key, extension(s))
+	audio := filepath.Join(filepath.Dir(mp), name)
+	if err := a.prepareAudio(mp, audio); err != nil {
 		return err
 	}
-	name := hashed(key) + "." + extension(s)
-	audio := filepath.Join(filepath.Dir(mp), name)
 	tmp := audio + ".tmp"
-	f, err := os.Create(tmp)
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if err != nil {
 		return err
 	}
@@ -349,6 +365,9 @@ func (a *Audio) download(ctx context.Context, key string, s *model.AudioStream, 
 		err = cerr
 	}
 	if err == nil {
+		err = a.prepareAudio(mp, audio)
+	}
+	if err == nil {
 		err = os.Rename(tmp, audio)
 	}
 	if err != nil {
@@ -358,7 +377,7 @@ func (a *Audio) download(ctx context.Context, key string, s *model.AudioStream, 
 	m := audioMeta{Version: audioVersion, Key: key, File: name, Saved: a.now(), Type: s.Type, Quality: s.Quality,
 		BitRate: s.BitRate, Size: s.Size, Peak: s.Peak, Gain: s.Gain, AlbumPeak: s.AlbumPeak, AlbumGain: s.AlbumGain}
 	b, _ := json.Marshal(m)
-	if err := os.WriteFile(mp+".tmp", b, 0o644); err != nil {
+	if err := writeNew(mp+".tmp", b); err != nil {
 		_ = os.Remove(audio)
 		return err
 	}
@@ -384,60 +403,102 @@ type audioFile struct {
 	modified time.Time
 }
 
+var (
+	audioName = regexp.MustCompile(`^[0-9a-f]{24}\.[a-zA-Z0-9]{1,8}$`)
+	// A complete entry can have a source-specific extension. Without its
+	// metadata only reclaim the ordinary media formats and partial writes.
+	orphanName = regexp.MustCompile(`^[0-9a-f]{24}\.(?i:audio|mp3|flac|m4a|mp4|aac|ogg|opus|wav|aif|aiff|aifc|ape|webm|wma)$`)
+)
+
+func audioFilename(key, ext string) string {
+	id := hashed(key)
+	if !audioName.MatchString(id+"."+ext) || strings.EqualFold(ext, "json") {
+		ext = "audio"
+	}
+	return id + "." + ext
+}
+
+func (a *Audio) prepareAudio(mp, audio string) error {
+	if err := CheckFile(filepath.Dir(filepath.Dir(mp)), mp); err != nil {
+		return err
+	}
+	if err := regular(audio); err != nil {
+		return err
+	}
+	m, err := a.readMeta(mp)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if _, err := os.Lstat(audio); err == nil && (m == nil || m.File != filepath.Base(audio)) {
+		return ErrUnrecognized
+	}
+	return os.MkdirAll(filepath.Dir(mp), 0o755)
+}
+
+func writeNew(path string, b []byte) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(b)
+	err = errors.Join(err, f.Close())
+	if err != nil {
+		_ = os.Remove(path)
+	}
+	return err
+}
+
+func visitAudio(dir string, visit func(audioFile) error) error {
+	return VisitFiles(dir, true, func(path string, st os.FileInfo) error {
+		if !audioName.MatchString(strings.TrimSuffix(st.Name(), ".tmp")) {
+			return ErrUnrecognized
+		}
+		return visit(audioFile{path, st.Size(), st.ModTime()})
+	})
+}
+
 // entries are the kept songs with their sizes, and orphans: files without a
 // description of their song.
-func (a *Audio) entries() (kept map[string][]audioFile, orphans []audioFile) {
+func (a *Audio) entries(dir string) (kept map[string][]audioFile, orphans []audioFile, err error) {
 	kept = map[string][]audioFile{}
-	described := map[string]bool{}
-	var all []audioFile
-	_ = filepath.WalkDir(a.dir(), func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
+	var media []audioFile
+	err = visitAudio(dir, func(f audioFile) error {
+		if !strings.HasSuffix(f.path, ".json") {
+			media = append(media, f)
 			return nil
 		}
-		info, err := d.Info()
+		m, err := a.readMeta(f.path)
 		if err != nil {
-			return nil
+			return err
 		}
-		all = append(all, audioFile{p, info.Size(), info.ModTime()})
-		if strings.HasSuffix(p, ".json") {
-			if m, err := a.readMeta(p); err == nil {
-				described[filepath.Join(filepath.Dir(p), m.File)] = true
-				described[p] = true
-			}
-		}
+		audio := filepath.Join(filepath.Dir(f.path), m.File)
+		kept[audio] = []audioFile{f}
 		return nil
 	})
-	for _, f := range all {
-		switch {
-		case !described[f.path]:
-			orphans = append(orphans, f)
-		case strings.HasSuffix(f.path, ".json"):
-		default:
+	for _, f := range media {
+		if _, ok := kept[f.path]; ok {
 			kept[f.path] = append(kept[f.path], f)
+		} else if strings.HasSuffix(f.path, ".tmp") || orphanName.MatchString(filepath.Base(f.path)) {
+			orphans = append(orphans, f)
+		} else if err == nil {
+			err = ErrUnrecognized
 		}
 	}
-	for _, f := range all {
-		if strings.HasSuffix(f.path, ".json") && described[f.path] {
-			if m, err := a.readMeta(f.path); err == nil {
-				audio := filepath.Join(filepath.Dir(f.path), m.File)
-				kept[audio] = append(kept[audio], f)
-			}
-		}
-	}
-	return kept, orphans
+	return kept, orphans, err
 }
 
 // Size is the bytes the cache takes.
 func (a *Audio) Size() int64 {
 	var n int64
-	_ = filepath.WalkDir(a.dir(), func(_ string, d fs.DirEntry, err error) error {
-		if err == nil && !d.IsDir() {
-			if info, err := d.Info(); err == nil {
-				n += info.Size()
-			}
+	songs, orphans, _ := a.entries(a.dir())
+	for _, files := range songs {
+		for _, f := range files {
+			n += f.size
 		}
-		return nil
-	})
+	}
+	for _, f := range orphans {
+		n += f.size
+	}
 	return n
 }
 
@@ -462,12 +523,13 @@ func (a *Audio) coming(file string) bool {
 // Trim deletes stale files, then the songs played longest ago until the cache
 // is under its size. Songs written in the last minute stay.
 func (a *Audio) Trim() {
-	kept, orphans := a.entries()
+	dir := a.dir()
+	kept, orphans, _ := a.entries(dir)
 	for _, f := range orphans {
 		// Its description may have come since the folder was listed.
 		meta := strings.TrimSuffix(f.path, filepath.Ext(f.path)) + ".json"
 		if time.Since(f.modified) > fresh && (meta == f.path || !exists(meta)) && !a.coming(f.path) {
-			_ = os.Remove(f.path)
+			_ = RemoveFile(dir, f.path)
 		}
 	}
 	type song struct {
@@ -498,7 +560,7 @@ func (a *Audio) Trim() {
 	}
 	remove := func(s song) {
 		for _, f := range s.files {
-			_ = os.Remove(f.path)
+			_ = RemoveFile(dir, f.path)
 		}
 		total -= s.size
 	}
@@ -534,13 +596,15 @@ func (a *Audio) InvalidateWhere(match func(key string) bool) {
 	a.gen++
 	a.drop(match)
 	a.mu.Unlock()
-	_ = filepath.WalkDir(a.dir(), func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".json") {
+	dir := a.dir()
+	_ = visitAudio(dir, func(f audioFile) error {
+		p := f.path
+		if !strings.HasSuffix(p, ".json") {
 			return nil
 		}
 		if m, err := a.readMeta(p); err == nil && match(m.Key) {
-			_ = os.Remove(filepath.Join(filepath.Dir(p), m.File))
-			_ = os.Remove(p)
+			_ = RemoveFile(dir, filepath.Join(filepath.Dir(p), m.File))
+			_ = RemoveFile(dir, p)
 		}
 		return nil
 	})

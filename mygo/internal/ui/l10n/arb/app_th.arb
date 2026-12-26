@@ -208,6 +208,8 @@
   "storageCategoryCoverColors": "แคชสีปกอัลบั้ม",
   "storageCacheFolder": "โฟลเดอร์แคช",
   "storageChangeFolder": "เปลี่ยน",
+  "storageFilesKept": "เก็บไฟล์ที่ยืนยันไม่ได้ว่าเป็นแคชไว้ที่เดิม",
+  "storageFolderUnavailable": "โฟลเดอร์แคชที่เลือกไม่พร้อมใช้งาน กำลังใช้โฟลเดอร์เริ่มต้น",
   "storageFolderChanged": "อัปเดตโฟลเดอร์แคชแล้ว",
 
   "sourceMusicSource": "แหล่งเพลง",

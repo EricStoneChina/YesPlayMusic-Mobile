@@ -4,6 +4,11 @@
 
 ## [Unreleased]
 
+## [3.2.1] - 2026-12-26
+
+- Windows 自选缓存目录改用带标记的 `YesPlayMusic.cache` 子文件夹。清理和切换时保留无法识别的文件，保存设置失败时继续使用原路径。 / On Windows, custom caches now use a marked `YesPlayMusic.cache` subfolder. Clearing or moving the cache leaves unrecognized files in place. If saving the setting fails, the previous location stays active.
+- 无法打开或验证自选缓存目录时，启动后会提示并暂用默认目录。 / If the selected cache folder cannot be opened or verified at startup, the app shows a notice and temporarily uses the default location.
+
 ## [3.2.0] - 未发布 / Unreleased
 
 - 桌面应用从 Flutter 迁移到 Go，使用原生界面工具包 [MyGo](https://github.com/egoist/mygo)。首次启动从 3.0 / 3.1 自动导入设置（含音量和静音）、播放队列、搜索记录、插件及其登录状态，已缓存的歌曲在后台导入。 / The desktop app moves from Flutter to Go using the [MyGo](https://github.com/egoist/mygo) native UI toolkit. On first launch it imports settings (including volume and mute), the play queue, search history, plugins and their sign-ins from 3.0 or 3.1, then imports cached songs in the background.
@@ -96,7 +101,8 @@ YesPlayMusic 用 Flutter 重写的第一个版本。
 - 日志写进本地文件，设置 → 关于 里可以打开。
 - 匿名使用统计，可以在 设置 → 关于 里关闭。
 
-[Unreleased]: https://github.com/qier222/YesPlayMusic/compare/v3.2.0...HEAD
+[Unreleased]: https://github.com/EricStoneChina/YesPlayMusic-Mobile/compare/v3.2.1...HEAD
+[3.2.1]: https://github.com/EricStoneChina/YesPlayMusic-Mobile/compare/v3.2.0...v3.2.1
 [3.2.0]: https://github.com/qier222/YesPlayMusic/compare/v3.1.1...v3.2.0
 [3.1.1]: https://github.com/qier222/YesPlayMusic/compare/v3.1.0...v3.1.1
 [3.1.0]: https://github.com/qier222/YesPlayMusic/compare/v3.0.0...v3.1.0

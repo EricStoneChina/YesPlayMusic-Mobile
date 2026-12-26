@@ -208,6 +208,8 @@
   "storageCategoryCoverColors": "Kapak Rengi Önbelleği",
   "storageCacheFolder": "Önbellek Klasörü",
   "storageChangeFolder": "Değiştir",
+  "storageFilesKept": "Önbelleğe ait olduğu doğrulanamayan dosyalar korundu.",
+  "storageFolderUnavailable": "Seçilen önbellek klasörü kullanılamıyor. Varsayılan klasör kullanılıyor.",
   "storageFolderChanged": "Önbellek klasörü güncellendi",
 
   "sourceMusicSource": "Müzik Kaynağı",

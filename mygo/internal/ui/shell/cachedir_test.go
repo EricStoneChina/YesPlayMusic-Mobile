@@ -5,6 +5,9 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"github.com/qier222/YesPlayMusic/mygo/internal/model"
+	"github.com/qier222/YesPlayMusic/mygo/internal/ui/l10n"
+	"github.com/qier222/YesPlayMusic/mygo/internal/ui/pages"
 	"github.com/qier222/YesPlayMusic/mygo/internal/ui/shell"
 )
 
@@ -13,14 +16,17 @@ func TestTheCachesMoveAndComeBack(t *testing.T) {
 	root, moves := `C:\Users\me\AppData\Local\YesPlayMusic`, []string{}
 	w.app.Caches.Root = func() string { return root }
 	w.app.Caches.Custom = func() bool { return root != `C:\Users\me\AppData\Local\YesPlayMusic` }
-	w.app.Caches.Move = func(dir string, done func(bool)) {
+	w.app.Caches.Move = func(dir string, done func(pages.CacheResult)) {
 		moves = append(moves, dir)
 		if dir == "" {
 			dir = `C:\Users\me\AppData\Local\YesPlayMusic`
 		}
-		moved := dir != root
+		if dir == root {
+			done(pages.CacheUnchanged)
+			return
+		}
 		root = dir
-		done(moved)
+		done(pages.CacheOK)
 	}
 	w.Close()
 	w.Tester = ui.NewTester(shell.View(w.app), width, height)
@@ -43,5 +49,41 @@ func TestTheCachesMoveAndComeBack(t *testing.T) {
 	w.clickScrolled("更改")
 	if len(moves) != 2 {
 		t.Fatalf("a cancelled pick moved: %q", moves)
+	}
+}
+
+func TestCacheFailuresDoNotAnnounceSuccess(t *testing.T) {
+	w := openWith(t, nil, func(app *shell.App) {
+		app.Caches.Root = func() string { return "fixture" }
+		app.Caches.Custom = func() bool { return true }
+		app.Caches.Move = func(dir string, done func(pages.CacheResult)) { done(pages.CacheFailed) }
+		app.Caches.Clear = func(_ []model.CacheKind, done func(pages.CacheResult)) { done(pages.CacheFailed) }
+	})
+	w.click("设置")
+	w.clickScrolled("重置")
+	w.until(func() bool { return w.HasText(l10n.ToastActionFailed(l10n.StorageChangeFolder())) })
+	if w.HasText(l10n.StorageFolderChanged()) || !w.HasExactText("fixture") {
+		t.Fatal("a failed move claimed success")
+	}
+	w.clickScrolled("清除缓存")
+	w.until(func() bool { return w.HasExactText("封面取色缓存") })
+	w.click("清除")
+	w.until(func() bool { return w.HasText(l10n.ToastActionFailed(l10n.StorageClearCache())) })
+	if w.HasText("已清除 620 MB 缓存") {
+		t.Fatal("a failed clear claimed success")
+	}
+}
+
+func TestCacheClearReportsPreservedFiles(t *testing.T) {
+	w := openWith(t, nil, func(app *shell.App) {
+		app.Caches.Clear = func(_ []model.CacheKind, done func(pages.CacheResult)) { done(pages.CacheFilesKept) }
+	})
+	w.click("设置")
+	w.clickScrolled("清除缓存")
+	w.until(func() bool { return w.HasExactText("封面取色缓存") })
+	w.click("清除")
+	w.until(func() bool { return w.HasText(l10n.StorageFilesKept()) })
+	if w.HasText(l10n.StorageCleared(l10n.Bytes(620<<20))) || w.HasText(l10n.ToastActionFailed(l10n.StorageClearCache())) {
+		t.Fatal("a partial clear reported an incorrect result")
 	}
 }

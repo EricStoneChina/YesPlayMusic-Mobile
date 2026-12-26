@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"maps"
 	"os"
 	"path/filepath"
@@ -115,7 +116,6 @@ func (d *Data) forget(key string) {
 // read is what the file of key keeps, put in memory too. What is read while
 // it is invalidated is not given out.
 func (d *Data) read(key string) (s stored, ok bool) {
-	f := d.file(key)
 	for {
 		d.mu.Lock()
 		gen := d.gen
@@ -126,8 +126,13 @@ func (d *Data) read(key string) (s stored, ok bool) {
 			}
 		}
 		d.mu.Unlock()
+		dir := d.dir()
+		f := requestFile(dir, key)
 		var s stored
-		if b, err := readFile(f); err != nil || json.Unmarshal(b, &s) != nil {
+		if dir == "" || cache.CheckFile(dir, f) != nil {
+			return stored{}, false
+		}
+		if b, err := readFile(f); err != nil || json.Unmarshal(b, &s) != nil || s.Key != key {
 			return stored{}, false
 		}
 		d.mu.Lock()
@@ -161,10 +166,44 @@ func (d *Data) now() time.Time {
 }
 
 func (d *Data) file(key string) string {
+	return requestFile(d.dir(), key)
+}
+
+func requestFile(dir, key string) string {
 	sum := sha256.Sum256([]byte(key))
 	ns, _, _ := strings.Cut(key, "/")
 	nsum := sha256.Sum256([]byte(ns))
-	return filepath.Join(d.dir(), hex.EncodeToString(nsum[:4]), hex.EncodeToString(sum[:12])+".json")
+	return filepath.Join(dir, hex.EncodeToString(nsum[:4]), hex.EncodeToString(sum[:12])+".json")
+}
+
+// The key must reproduce both the bucket and the filename. A .json suffix
+// alone (or a file from before keys were stored) proves no ownership.
+func requestKey(dir, path string) (string, error) {
+	if !strings.HasSuffix(path, ".json") || len(filepath.Base(path)) != 24+len(".json") {
+		return "", cache.ErrUnrecognized
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	var s stored
+	if json.Unmarshal(b, &s) != nil || s.Key == "" || s.At.IsZero() || len(s.Data) == 0 || requestFile(dir, s.Key) != path {
+		return "", cache.ErrUnrecognized
+	}
+	return s.Key, nil
+}
+
+func visitRequests(dir string, visit func(string, string, os.FileInfo) error) error {
+	if dir == "" {
+		return nil
+	}
+	return cache.VisitFiles(dir, true, func(path string, st os.FileInfo) error {
+		key, err := requestKey(dir, path)
+		if err != nil {
+			return err
+		}
+		return visit(path, key, st)
+	})
 }
 
 // peek is what is kept of key, and how old it is.
@@ -202,16 +241,20 @@ func (d *Data) store(key string, p Policy, raw json.RawMessage, gen uint64) {
 		return
 	}
 	d.remember(key, s)
-	if p.Memory || d.dir() == "" {
+	dir := d.dir()
+	if p.Memory || dir == "" {
 		return
 	}
-	f := d.file(key)
-	if err := os.MkdirAll(filepath.Dir(f), 0o755); err != nil {
+	f := requestFile(dir, key)
+	if cache.CheckFile(dir, f) != nil {
 		return
 	}
-	b, _ := json.Marshal(s)
-	if os.WriteFile(f+".tmp", b, 0o644) == nil {
-		_ = os.Rename(f+".tmp", f)
+	if _, err := requestKey(dir, f); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return
+	}
+	b, err := json.Marshal(s)
+	if err != nil || cache.WriteFile(f, b) != nil {
+		return
 	}
 	if d.trimming == nil {
 		d.trimming = time.AfterFunc(2*time.Second, func() {
@@ -227,7 +270,8 @@ func (d *Data) store(key string, p Policy, raw json.RawMessage, gen uint64) {
 // of the cap, once they are over it, and those past the longest age any
 // kind of data is shown.
 func (d *Data) Trim() {
-	if d.dir() == "" {
+	dir := d.dir()
+	if dir == "" {
 		return
 	}
 	limit := d.MaxBytes
@@ -242,17 +286,9 @@ func (d *Data) Trim() {
 	var files []file
 	var total int64
 	oldest := time.Now().Add(-maxAge())
-	_ = filepath.WalkDir(d.dir(), func(path string, e os.DirEntry, err error) error {
-		if err != nil || e.IsDir() {
-			return nil
-		}
-		info, err := e.Info()
-		if err != nil {
-			return nil
-		}
+	_ = visitRequests(dir, func(path, _ string, info os.FileInfo) error {
 		if info.ModTime().Before(oldest) {
-			_ = os.Remove(path)
-			return nil
+			return cache.RemoveFile(dir, path)
 		}
 		files = append(files, file{path, info.ModTime(), info.Size()})
 		total += info.Size()
@@ -266,7 +302,7 @@ func (d *Data) Trim() {
 		if total <= limit*9/10 {
 			break
 		}
-		if os.Remove(f.path) == nil {
+		if cache.RemoveFile(dir, f.path) == nil {
 			total -= f.size
 		}
 	}
@@ -375,21 +411,10 @@ func (d *Data) InvalidateWhere(match func(key string) bool) {
 	done := d.forgettingWhere(match)
 	d.mu.Unlock()
 	defer done()
-	if d.dir() == "" {
-		return
-	}
-	_ = filepath.WalkDir(d.dir(), func(path string, e os.DirEntry, err error) error {
-		if err != nil || e.IsDir() || !strings.HasSuffix(path, ".json") {
-			return nil
-		}
-		var s struct {
-			Key string `json:"key"`
-		}
-		b, err := os.ReadFile(path)
-		// A file from before keys were kept can't be told apart; it is
-		// fetched again.
-		if err != nil || json.Unmarshal(b, &s) != nil || s.Key == "" || match(s.Key) {
-			_ = os.Remove(path)
+	dir := d.dir()
+	_ = visitRequests(dir, func(path, key string, _ os.FileInfo) error {
+		if match(key) {
+			return cache.RemoveFile(dir, path)
 		}
 		return nil
 	})
@@ -410,17 +435,18 @@ func (d *Data) forgettingWhere(match func(key string) bool) (done func()) {
 	}
 }
 
-// Clear forgets everything.
-func (d *Data) Clear() {
+// Clear forgets the answers in memory and removes verified entries on disk.
+func (d *Data) Clear() error {
 	d.mu.Lock()
 	d.gen++
 	d.mem, d.used, d.memBytes, d.failed = nil, nil, 0, nil
 	done := d.forgettingWhere(func(string) bool { return true })
 	d.mu.Unlock()
 	defer done()
-	if d.dir() != "" {
-		_ = os.RemoveAll(d.dir())
-	}
+	dir := d.dir()
+	return visitRequests(dir, func(path, _ string, _ os.FileInfo) error {
+		return cache.RemoveFile(dir, path)
+	})
 }
 
 // Result is data a view shows as it comes: kept data at once, then what the
@@ -547,16 +573,21 @@ func Get[T any](d *Data, key string, p Policy, fetch func() (*T, error)) (*T, er
 
 // Size is the bytes of the answers kept on disk.
 func (d *Data) Size() int64 {
-	if d.dir() == "" {
-		return 0
-	}
-	return cache.Size(d.dir())
+	var n int64
+	_ = visitRequests(d.dir(), func(_, _ string, st os.FileInfo) error {
+		n += st.Size()
+		return nil
+	})
+	return n
 }
 
 func (d *Data) dir() string { d.dirMu.RLock(); defer d.dirMu.RUnlock(); return d.Dir }
 
 // SetDir moves the files kept to dir, leaving those kept behind.
 func (d *Data) SetDir(dir string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.gen++
 	d.dirMu.Lock()
 	d.Dir = dir
 	d.dirMu.Unlock()

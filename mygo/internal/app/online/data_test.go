@@ -249,10 +249,12 @@ func TestMemoryIsCappedByBytes(t *testing.T) {
 	d := &Data{MaxMemory: 1000}
 	big := func(k string, n int) {
 		t.Helper()
+		// The peeks below also update last use. Separate each insertion
+		// from the preceding access, including the peeks just before d.
+		time.Sleep(2 * time.Millisecond)
 		if _, err := Get(d, k, PolicyPlaylist, func() (*page, error) { return &page{strings.Repeat("x", n)}, nil }); err != nil {
 			t.Fatal(err)
 		}
-		time.Sleep(2 * time.Millisecond)
 	}
 	big("a", 400)
 	big("b", 400)

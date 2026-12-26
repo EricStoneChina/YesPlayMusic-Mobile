@@ -347,6 +347,14 @@
   "@storageChangeFolder": {
     "description": "Button label to change the cache folder"
   },
+  "storageFilesKept": "无法确认为缓存的文件已保留在原处。",
+  "@storageFilesKept": {
+    "description": "Notice when a cache folder contains unverified files that were left untouched"
+  },
+  "storageFolderUnavailable": "所选缓存文件夹不可用，已暂时改用默认文件夹。",
+  "@storageFolderUnavailable": {
+    "description": "Notice at startup when the selected cache folder cannot be verified or opened"
+  },
   "storageFolderChanged": "已更改缓存文件夹",
   "@storageFolderChanged": {
     "description": "Toast shown after switching the cache folder"

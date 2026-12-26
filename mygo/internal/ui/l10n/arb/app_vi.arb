@@ -208,6 +208,8 @@
   "storageCategoryCoverColors": "Bộ nhớ đệm màu bìa",
   "storageCacheFolder": "Thư mục bộ nhớ đệm",
   "storageChangeFolder": "Thay đổi",
+  "storageFilesKept": "Đã giữ nguyên các tệp không xác định được là bộ nhớ đệm.",
+  "storageFolderUnavailable": "Thư mục bộ nhớ đệm đã chọn không khả dụng. Đang dùng thư mục mặc định.",
   "storageFolderChanged": "Đã cập nhật thư mục bộ nhớ đệm",
 
   "sourceMusicSource": "Nguồn nhạc",

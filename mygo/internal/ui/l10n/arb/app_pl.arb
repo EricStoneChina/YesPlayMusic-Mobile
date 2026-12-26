@@ -208,6 +208,8 @@
   "storageCategoryCoverColors": "Pamięć podręczna kolorów okładek",
   "storageCacheFolder": "Folder pamięci podręcznej",
   "storageChangeFolder": "Zmień",
+  "storageFilesKept": "Zachowano pliki, których nie rozpoznano jako pamięci podręcznej.",
+  "storageFolderUnavailable": "Wybrany folder pamięci podręcznej jest niedostępny. Używany jest folder domyślny.",
   "storageFolderChanged": "Zaktualizowano folder pamięci podręcznej",
 
   "sourceMusicSource": "Źródło muzyki",

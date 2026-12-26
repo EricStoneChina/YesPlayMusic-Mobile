@@ -207,6 +207,8 @@
   "storageCategoryCoverColors": "Cache des couleurs de pochette",
   "storageCacheFolder": "Dossier du cache",
   "storageChangeFolder": "Modifier",
+  "storageFilesKept": "Les fichiers non identifiés comme cache ont été conservés.",
+  "storageFolderUnavailable": "Le dossier de cache choisi est indisponible. Le dossier par défaut est utilisé.",
   "storageFolderChanged": "Dossier du cache mis à jour",
 
   "sourceMusicSource": "Source musicale",
